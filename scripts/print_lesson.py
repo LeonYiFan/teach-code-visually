@@ -1,6 +1,7 @@
 """Direct PDF renderer used by build_lesson.py. Needs PyMuPDF, no browser."""
 import re
 from functools import lru_cache
+from build_lesson import panel_label
 try:
     import pymupdf as pdf
 except ImportError:
@@ -91,7 +92,7 @@ class Page:
         self.y += 19
 
     def panel(self, item, x, w, base):
-        self.label(x+w/2, self.y+13, item["title"], 12.2, INK, "hebo", .5, w-4)
+        self.label(x+w/2, self.y+13, panel_label(item), 12.2, INK, "hebo", .5, w-4)
         top = self.y+22
         if "image" in item:
             path = base / item["image"]

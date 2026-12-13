@@ -10,6 +10,7 @@
 python3 "SKILL_DIR/scripts/tutorial_project.py" new my-lesson --source "analysis.R" --title "本次课程名"
 ```
 
+- 多文件课程可同时带空文件。工具保留空文件与摘要，在首页列出，空文件没有可编号语句。整组均为空时先说明材料现状。
 - 按顺序重复传入 `--source` 支持多文件。先处理同名冲突。常规 R 和 Python 脚本自动匹配配套语言。混合脚本用 `--language r` 或 `--language python` 指定主要练习语言。
 - 对粘贴的代码，先按原文保存为 UTF-8。对 Notebook 保留原件，另导出可读脚本并保留单元格编号，说明实际执行顺序。截图用可确认的转录稿。项目工具只复制指定文本脚本，不读取其引用的数据，不执行它们。
 - 如果只需要看一份完整样例，在新目录改用 `new demo-course --demo r` 或 `new demo-course --demo python`。两套示范课均含模拟基因计数与第 6 章的结果图。安装了 PyMuPDF 时，第 2、3 章还会自动生成组成图和矩阵变换图，并把参数写到 03_figures/schematics.json。缺少该依赖时保留对照表。示例代码和数字仅供教学演示。

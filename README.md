@@ -42,6 +42,8 @@ python scripts/tutorial_project.py check demo --rendered 04_handout/v01
 
 ## 复用图形与教程模板
 
+有真实影像时，按[原图与定位层](references/illustrations.md#原图与定位层)使用 `registered`。它把同一张 PNG 并排画两次，右侧单独加定位标记。讲义支持标明原色底图、纯点图、叠加图与示意图。`check --rendered` 还会核对 `role` 为 `source` 的 PNG 在 PDF 中的解码像素、尺寸和放置方向。配准与遮挡需另行目检。
+
 ```sh
 python scripts/illustrate.py assets/diagram-examples.json figures --pdf
 ```

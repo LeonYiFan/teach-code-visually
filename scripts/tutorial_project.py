@@ -164,16 +164,22 @@ def create(args):
             require(kinds in ({".r"}, {".py"}), "混合语言或其他文本脚本请用 --language r 或 python 指定配套语言。")
             ext = "R" if ".r" in kinds else "py"
     lengths = {}
+    has_text = False
     for path in inputs:
         require(path.name.casefold() not in {n.casefold() for n in lengths}, f"源文件同名，请先区分 {path.name}")
         content = path.read_text(encoding="utf-8-sig")
-        require(content.strip() and "\0" not in content and path.suffix.lower() != ".ipynb",
-                "请输入非空的 UTF-8 文本脚本。Notebook 请先按单元格导出代码并保留原文件。")
+        require("\0" not in content and path.suffix.lower() != ".ipynb",
+                "请输入 UTF-8 文本脚本。Notebook 请先按单元格导出代码并保留原文件。")
         lengths[path.name] = len(content.splitlines())
+        has_text |= bool(content.strip())
+    require(has_text, "整组源文件均为空，没有可讲解的代码。")
     title = args.title or ("同样的 UMI 总数，不同的基因数" if args.demo else inputs[0].stem+" 图解课")
     foot = "教学模拟  /  "+("R" if ext == "R" else "Python")+" 练习  ·  所有数值均为示例" if args.demo else "⟦标明本页数据来源和执行状态⟧"
     plan = {"title": title, "foot": foot, "sources": {n: "../01_source/"+n for n in lengths}, "pages": []}
     chapter_pages(plan, lengths, args.demo, ext)
+    for name, count in lengths.items():
+        if count == 0:
+            plan["pages"][0]["blocks"].append({"p":f"{name} 为空文件，已保留原件，无代码行或输出。"})
     out.mkdir(parents=True, exist_ok=False)
     for folder in DIRS:
         (out/folder).mkdir()
@@ -201,6 +207,33 @@ def create(args):
     shutil.copyfile(ASSETS/"checklist.md", out/"05_qa"/"checklist.md")
     print("示范课已创建。" if args.demo else "已创建草稿。请按语义调整切段，替换 ⟦…⟧ 并编写配套代码。")
     print(out/PLAN)
+
+
+def verify_originals(fitz, page, planned, base):
+    """Verify source pixels in the PDF, not visual registration or monitor ICC behavior."""
+    paths = [base / panel["image"] for block in planned["blocks"]
+             for panel in block.get("panels", []) if panel.get("role") == "source"]
+    if not paths:
+        return
+    require(page.rotation == 0, f"第 {page.number+1} 页被旋转，请检查底图方向。")
+    # Compare the embedded raster and placement. Check occlusion separately in the page proof.
+    shown = page.get_image_info(hashes=True)
+    for path in paths:
+        original = fitz.Pixmap(str(path))
+        require(not original.alpha and original.n in (1, 3),
+                f"原图像素核验仅支持无透明通道的灰度或 RGB。{path.name}")
+        for idx, info in enumerate(shown):
+            if (info["width"], info["height"], info["digest"]) != (
+                    original.width, original.height, original.digest):
+                continue
+            a, b, c, d, _, _ = info["transform"]
+            if (a>0 and d>0 and abs(b)+abs(c)<.01 and
+                    abs((a/d)/(original.width/original.height)-1)<.001 and
+                    (page.rect + (-.1,-.1,.1,.1)).contains(fitz.Rect(info["bbox"]))):
+                shown.pop(idx)
+                break
+        else:
+            raise ValueError(f"第 {page.number+1} 页原图像素、方向或比例不符。{path.name}")
 
 
 def audit(args):
@@ -233,6 +266,7 @@ def audit(args):
             for page, planned in zip(doc, plan["pages"]):
                 data = "".join(page.get_text().split())
                 require("".join(planned["title"].split()) in data, f"第 {page.number+1} 页标题不符。")
+                verify_originals(fitz, page, planned, (root/PLAN).parent)
                 for b in planned["blocks"]:
                     if "export" in b:
                         png = folder/(b["export"]+".png")

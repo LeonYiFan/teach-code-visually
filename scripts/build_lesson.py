@@ -32,12 +32,49 @@ def listing(title, lines, start=None):
     return "".join(parts) + "</div></section>"
 
 
+ROLES = {"source":"原色底图", "points":"纯点图 · 无底图", "overlay":"底图叠加", "schematic":"原理示意"}
+
+
+def panel_label(obj):
+    if "role" not in obj:
+        return obj["title"]
+    role = obj["role"]
+    check(role in ROLES and "image" in obj, "图片 role 请用 source、points、overlay 或 schematic。")
+    if role == "source":
+        check(Path(obj["image"]).suffix.lower()==".png", "原色核验需使用无透明通道的灰度或 RGB PNG。")
+    return "  /  ".join(filter(None, (ROLES[role], obj["title"])))
+
+
+def check_source_png(path):
+    """Reject lossy conversions before decoding a display-level PNG."""
+    check(path.is_file() and path.suffix.lower() == ".png", "请提供本地灰度或 RGB PNG 底图。")
+    with path.open("rb") as stream:
+        head = stream.read(26)
+        check(len(head)==26 and head[:16]==b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+              and head[24]==8 and head[25] in (0, 2),
+              "底图需为 8 位灰度或 RGB PNG。请保留原件并单独提供已核对的显示图。")
+        w, h = int.from_bytes(head[16:20],"big"), int.from_bytes(head[20:24],"big")
+        check(0 < w*h <= 36_000_000, "请先选取尺寸适合讲义的显示层，并核实对应的像素比例。")
+        stream.seek(8)
+        while True:
+            header = stream.read(8)
+            check(len(header)==8, "PNG 文件不完整。")
+            chunk = header[4:]
+            check(chunk not in (b"tRNS", b"acTL"), "底图请使用无透明通道的静态 PNG。")
+            if chunk==b"IDAT":
+                break
+            stream.seek(int.from_bytes(header[:4],"big")+4, 1)
+    return w,h
+
+
 def panel(obj, base):
-    label = obj["title"]
+    label = panel_label(obj)
     out = [f'<div class="panel"><h3>{e(label)}</h3>']
     check(("image" in obj) != ("table" in obj), "每个面板需要 image 或 table 其中一个")
     if "image" in obj:
         path = base / obj["image"]
+        if obj.get("role") == "source":
+            check_source_png(path)
         mime = MIMES.get(path.suffix.lower())
         check(mime, f"图片格式不支持 {path.name}")
         data = base64.b64encode(path.read_bytes()).decode()

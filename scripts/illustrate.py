@@ -315,6 +315,45 @@ def positions(doc,s):
         c.summary("两幅图等宽展示。坐标数值发生改变，点的相对位置保持不变。")
 
 
+def registered(doc, s, base):
+    """Show the same supplied 8-bit RGB/gray PNG twice. Draw only on the right."""
+    path = Path(base) / s["image"]
+    from build_lesson import check_source_png
+    w,h = check_source_png(path)
+    pix = pdf.Pixmap(str(path))
+    need(not pix.alpha and (pix.width, pix.height)==(w,h), "请使用无透明通道的原图。")
+    need(s["image_size"]==[w,h], "声明的显示图宽、高与 PNG 不一致，请核对层级与方向。")
+    z, pts, key = s["scale"], s["points"], s["focus"]
+    need(isinstance(z,(float,int)) and not isinstance(z,bool) and 0 < z <= 1,
+         "scale 是原生像素到所选底图像素的正比例，已在显示层时填 1。")
+    need(isinstance(pts,dict) and 1<=len(pts)<=2 and key in pts, "请指定一个目标点和至多一个对照点。")
+    size = min(506/w, 460/h)
+    dw, dh = size*w, size*h
+    need(min(dw,dh)>=145, "底图过于狭长，请为它单独排版。")
+    c = Board(doc, 874, s)
+    top = 463-dh/2
+    for i, title in enumerate(("原色底图", "同一底图 + 定位标记")):
+        x = (319 if not i else 881)-dw/2
+        c.text(x+dw/2,204,title,29,NAVY,1,.5,510)
+        c.page.insert_image((x,top,x+dw,top+dh), pixmap=pix)
+    seen = []
+    for ix, (name, (a,b)) in enumerate(pts.items()):
+        need(all(isinstance(t,(int,float)) and not isinstance(t,bool) and math.isfinite(t) for t in (a,b)),
+             "坐标必须是有限数值。")
+        u, v = a*z, b*z
+        need(0<=u<w and 0<=v<h, "标记越过底图范围，请核对轴序、原点和缩放。")
+        px, py = x+u*size, top+v*size
+        need(all(math.hypot(px-i,py-j)>=32 for i,j in seen), "标记太近，请分图或使用局部放大。")
+        seen.append((px,py))
+        col = RED if name==key else TEAL
+        c.dot(px,py,12,None,WHITE,8)
+        c.dot(px,py,12,None,col,4)
+        c.dot(px,py,2.8,col,WHITE,1)
+        cx = 600 if len(pts)==1 else 322+ix*556
+        c.text(cx,747,f"{name} = ({num(u)}, {num(v)}) px",27,col,1,.5,505)
+    c.summary(f"{w} × {h} px    /    (x, y) × {z:.10g}    /    左上角为原点，向右、向下为正")
+
+
 def match(doc,s):
     left,right=s["left"],s["right"]
     focus=s["focus"]
@@ -346,7 +385,7 @@ def match(doc,s):
 DRAW = {"composition":composition,"matrix":matrix,"positions":positions,"match":match}
 
 
-def render(specs, dest, *, booklet=False):
+def render(specs, dest, *, booklet=False, base=Path(".")):
     dest=Path(dest)
     need(isinstance(specs, list) and all(isinstance(s, dict) for s in specs), "图形参数应为 JSON 对象列表。")
     names=[s["name"] for s in specs]
@@ -358,10 +397,13 @@ def render(specs, dest, *, booklet=False):
     need(not any(p.exists() for p in targets),"同名图已存在，请使用另一版本名或新的输出路径。")
     with pdf.open() as doc:
         for s in specs:
-            need(s.get("type") in DRAW and s.get("tag"), "请指定图的类型和数据来源。")
+            need((s.get("type") in DRAW or s.get("type")=="registered") and s.get("tag"), "请指定图的类型和数据来源。")
             need(s["type"]!="positions" or "模拟" in s["tag"] or "示意" in s["tag"],
                  "内置组织底图只能标为模拟或示意。")
-            DRAW[s["type"]](doc,s)
+            if s["type"]=="registered":
+                registered(doc,s,base)
+            else:
+                DRAW[s["type"]](doc,s)
         dest.mkdir(parents=True,exist_ok=True)
         for p,name in zip(doc,names):
             p.get_pixmap(matrix=pdf.Matrix(1.6,1.6)).save(str(dest/(name+".png")))
@@ -379,7 +421,7 @@ if __name__=="__main__":
     cli.add_argument("--pdf",action="store_true")
     args=cli.parse_args()
     try:
-        for result in render(json.loads(args.spec.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_items),args.output,booklet=args.pdf):
+        for result in render(json.loads(args.spec.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_items),args.output,booklet=args.pdf,base=args.spec.resolve().parent):
             print(result)
-    except (KeyError,ValueError,TypeError,OSError) as exc:
+    except (KeyError,ValueError,TypeError,OSError,RuntimeError) as exc:
         cli.error(str(exc))
