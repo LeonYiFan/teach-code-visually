@@ -1,0 +1,33 @@
+[
+  {
+    "name": "compare-spots", "type": "composition", "tag": "教学模拟",
+    "title": "同样是 3 个 UMI，为什么基因数不同？",
+    "guide": "每条波纹代表 1 个 UMI。先数波纹，再看旁边出现了几种基因名。",
+    "features": ["G1", "G2"], "counts": {"S": [2,1], "T": [0,3], "B": [0,1]},
+    "focus": "T", "compare": ["S","T"],
+    "takeaway": "T 点的 3 个 UMI 全部来自 G2，所以只检出 1 种基因。"
+  },
+  {
+    "name": "positive-counts", "type": "matrix", "tag": "教学模拟",
+    "title": "代码中的 > 0 改变了什么？",
+    "guide": "沿着红框中的 T 列读。左边直接相加，右边先判断每个基因有没有被检出。",
+    "focus": "T", "features": ["G1","G2"], "counts": {"S": [2,1], "T": [0,3], "B": [0,1]},
+    "labels": ["每个基因有几个 UMI","检出记 1，未检出记 0"], "operation": "positive"
+  },
+  {
+    "name": "barcode-match", "type": "match", "tag": "教学模拟",
+    "title": "坐标表换了顺序，怎样找到 T 点？",
+    "guide": "这里用 T-1 表示 T 点的完整编号。沿着红线，按编号找到坐标。",
+    "labels": ["表达矩阵中的列","位置表中的行"],
+    "left": {"S-1":"3 个 UMI","T-1":"3 个 UMI","B-1":"1 个 UMI"},
+    "right": {"T-1":"(1000, 800)","B-1":"(750, 367)","S-1":"(1250, 800)"},
+    "focus": "T-1", "takeaway": "T-1 是矩阵的第 2 列，对应位置表的第 1 行。"
+  },
+  {
+    "name": "pixel-scale", "type": "positions", "tag": "原理示意",
+    "title": "HE 图缩小后，同一个点的坐标怎么算？",
+    "guide": "两图等宽展示，均从左上角起算。原图每像素代表 0.4 µm。",
+    "focus":"T", "points": {"T":[1000,800],"S":[1250,800]}, "image_size":[2000,1600],
+    "reference":"S", "scale":0.3, "um_per_px":0.4
+  }
+]

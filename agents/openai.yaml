@@ -1,0 +1,13 @@
+interface:
+  display_name: 科研代码图解课
+  short_description: 按原代码分段讲解，用可手算的例子、配图和练习生成中文教程及配套脚本
+  default_prompt: 请用 $teach-code-visually 把这段代码做成中文图文教程，跟踪同一个例子，逐段讲代码和结果图，附上可练习的脚本。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

@@ -1,0 +1,45 @@
+@page { size: A4; margin: 0 }
+* { box-sizing: border-box }
+:root { --ink:#132f47; --teal:#00756d; --faint:#e1f4ee; --light:#eff5f9; --slate:#49677a; --rule:#ccdee6; --paper:#fffefd; --red:#b72d43 }
+body { margin:0; color:var(--ink); background:#edf1f4; font:16px/1.62 "Inter","Noto Sans CJK SC","Microsoft YaHei","PingFang SC","Source Han Sans SC",sans-serif; overflow-wrap:anywhere; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+.page { width:210mm; height:296.8mm; padding:8.5mm 10mm 7mm; margin:7mm auto; background:var(--paper); display:flex; flex-direction:column; break-after:page; box-shadow:0 4px 12px #17324f14 }
+.page:last-child { break-after:auto }
+header,footer { display:flex; align-items:center; justify-content:space-between; gap:15px; flex:none; font-size:13px; line-height:1.42; color:var(--slate) }
+header { padding-bottom:11px; border-bottom:1px solid var(--rule) }
+header strong,small,aside strong, .tag { color:var(--teal); font-weight:700 }
+footer { border-top:1px solid var(--rule); padding-top:10px; margin-top:auto }
+footer b { color:var(--ink); font-variant-numeric:tabular-nums; white-space:nowrap }
+main { display:flow-root; flex:none; margin-bottom:11px }
+h1 { font-size:28px; line-height:1.38; letter-spacing:-.015em; margin:17px 0 8px }
+h2 { font-size:19.5px; line-height:1.42; margin:17px 0 6px }
+p { margin:8px 0; white-space:pre-wrap }
+.lead,figcaption { color:var(--slate) }
+.lead { margin:0 0 15px }
+section,aside { margin:15px 0 10px }
+aside { background:var(--faint); padding:12px 17px; border-radius:10px }
+aside p { margin:3px 0 0 }
+small,.tag { font-size:13.3px; display:block; line-height:1.5 }
+section small { margin:0 0 6px }
+.listing { font:14px/1.5 "Cascadia Mono","SFMono-Regular","Consolas","Liberation Mono",monospace; padding:10px 13px; color:#153f61; background:var(--light); border-radius:9px; font-variant-numeric:tabular-nums }
+.added .listing { background:#f5f2fc }
+.added small { color:#6a4790 }
+.row { display:grid; grid-template-columns:3.6em minmax(0,1fr); min-height:1.5em }
+.row i { padding-right:.72em; text-align:right; border-right:1px solid #c8dae4; color:#527187; font-style:normal; font-size:.92em; user-select:none }
+.row span { white-space:pre-wrap; tab-size:4; padding-left:.82em }
+.added .row { display:block }
+.added .row span { display:block; padding-left:0 }
+.comment { color:#076a61 }
+figure { margin:11px 0; padding:11px 3px; background:var(--paper); break-inside:avoid }
+.panels { display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); gap:14px; margin:8px 0 }
+.panel { min-width:0 }
+h3 { font-size:16px; line-height:1.4; text-align:center; margin:2px 0 10px }
+img { width:100%; height:auto; object-fit:contain; max-height:470px; display:block }
+figcaption { font-size:14.5px; margin-top:10px }
+table { width:100%; font-size:15px; font-variant-numeric:tabular-nums; line-height:1.4; border-collapse:separate; border-spacing:2px; text-align:center }
+table tr > * { background:#f0f5f8; padding:7px 5px; border-radius:4px }
+th { color:#2b526c; background:#e1ecf3 !important; font-weight:650 }
+tr > .selected { font-weight:650; background:#ffebeb !important; color:var(--red) }
+nav { margin:8px 0 0; font-size:13px; line-height:1.4; color:var(--slate) }
+a { margin-left:14px; color:#225998; text-underline-offset:3px }
+@media print { body { background:white } .page { margin:0; box-shadow:none } }
+@media screen and (max-width:800px) { .page { width:100%; height:auto; margin:10px auto; padding:5vw } .panels { grid-template-columns:1fr } }
