@@ -67,12 +67,13 @@ class Page:
             self.y += size*1.52
         self.y += gap
 
-    def code(self, b, sources):
+    def code(self, b, sources, selected=False):
         orig = "code" in b
         if orig:
             key, a, z = b["code"]
             lines = sources[key][a-1:z]
-            title = f"原代码   /   {key}　·　第 {a}–{z} 行"
+            label = "原代码节选" if selected else "原代码"
+            title = f"{label}   /   {key}　·　第 {a}–{z} 行"
         else:
             title = "补充代码   /   " + b["label"]
             lines = b["added"].splitlines()
@@ -121,9 +122,9 @@ class Page:
             top += ht
         return top
 
-    def block(self, b, sources, base):
+    def block(self, b, sources, base, selected=False):
         if "code" in b or "added" in b:
-            self.code(b, sources)
+            self.code(b, sources, selected)
         elif "h" in b:
             self.paragraph(b["h"], 14.4, INK, "hebo", gap=5)
         elif "p" in b:
@@ -152,7 +153,7 @@ class Page:
         self.paragraph(page["title"], 20, INK, "hebo", gap=4)
         self.paragraph(page["lead"], 12.2, MUTED, gap=11)
         for block in page["blocks"]:
-            self.block(block, sources, base)
+            self.block(block, sources, base, plan.get("coverage") == "selected")
         x = X
         for label, uri in page.get("links", []):
             w = measure(label, 10)

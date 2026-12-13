@@ -102,6 +102,9 @@ def build(plan, base):
     name = plan["title"]
     pages = plan["pages"]
     check(pages, "需要至少一页")
+    coverage = plan.get("coverage", "full")
+    check(coverage in ("full", "selected"), "coverage 应为 full 或 selected。")
+    label = "原代码节选" if coverage == "selected" else "原代码"
     sources = {key: (base / val).read_text(encoding="utf-8-sig").splitlines()
                for key, val in plan.get("sources", {}).items()}
     used = {key: [] for key in sources}
@@ -113,7 +116,7 @@ def build(plan, base):
             src = sources[key]
             check(1 <= first <= last <= len(src), f"{key} 行号越界 {first}–{last}")
             used[key].extend(range(first, last + 1))
-            return listing(f"原代码　/　{key}　·　第 {first}–{last} 行", src[first-1:last], first)
+            return listing(f"{label}　/　{key}　·　第 {first}–{last} 行", src[first-1:last], first)
         if "added" in b:
             return listing("补充代码　/　" + b["label"], b["added"].splitlines())
         if "h" in b:
@@ -155,6 +158,11 @@ def build(plan, base):
     for key, lines in sources.items():
         expected = list(range(1, len(lines) + 1))
         actual = used[key]
+        if coverage == "selected":
+            check(not lines or actual, f"{key} 未收录任何原代码。请至少选择一段或从本册源文件清单移除。")
+            check(actual == sorted(set(actual)), f"{key} 节选行号须严格递增，不能重复或倒序。")
+            print(f"{key} 已按序节选 {len(actual)} / {len(lines)} 行")
+            continue
         if actual != expected:
             missing = sorted(set(expected) - set(actual))
             duplicate = sorted(k for k, v in Counter(actual).items() if v > 1)
