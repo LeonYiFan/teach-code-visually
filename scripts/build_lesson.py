@@ -1,4 +1,4 @@
-"""Build a novice-friendly, self-contained HTML + PDF code lesson from lesson.json.
+"""Build a human-voiced, publication-grade HTML + PDF code lesson from lesson.json.
 
 Never executes user source scripts. Pure Python 3 stdlib for HTML; optional local
 Chrome/Edge (--pdf) for paginated PDF export and PyMuPDF (--preview / footer / TOC).
@@ -34,12 +34,12 @@ ROLES = {
     "schematic": "原理示意",
 }
 CALLOUT_META = {
-    "concept": ("概念直觉", "concept"),
-    "analogy": ("生活类比", "analogy"),
-    "tip": ("实用提示", "tip"),
-    "pitfall": ("新手避坑", "pitfall"),
-    "summary": ("本节小结", "summary"),
-    "takeaway": ("核心结论", "takeaway"),
+    "concept": ("原理要点", "concept"),
+    "analogy": ("打个比方", "analogy"),
+    "tip": ("实战提示", "tip"),
+    "pitfall": ("容易踩的坑", "pitfall"),
+    "summary": ("小结", "summary"),
+    "takeaway": ("结论", "takeaway"),
 }
 
 R_KEYWORDS = (
@@ -143,7 +143,7 @@ def highlight_line(line: str, lang: str) -> str:
     pos = 0
     for m in pat.finditer(line):
         if m.start() > pos:
-            out.append(e(line[pos:m.start()]))
+            out.append(e(line[pos : m.start()]))
         kind = m.lastgroup
         tok = m.group()
         if kind == "com":
@@ -183,13 +183,13 @@ INLINE_TOKEN_RE = re.compile(
 
 
 def render_inline(text: str) -> str:
-    """Safely render basic inline Markdown (**bold**, *italic*, `code`, [links](url))."""
+    """Safely render basic inline Markdown (**bold**, *italic*, `code`, [links](url)) with nesting."""
     s = str(text)
     out = []
     pos = 0
     for m in INLINE_TOKEN_RE.finditer(s):
         if m.start() > pos:
-            out.append(e(s[pos:m.start()]).replace("\n", "<br>"))
+            out.append(e(s[pos : m.start()]).replace("\n", "<br>"))
         if m.group(1) is not None:
             out.append(f'<code class="inline-code">{e(m.group(1))}</code>')
         elif m.group(2) is not None and m.group(3) is not None:
@@ -197,9 +197,9 @@ def render_inline(text: str) -> str:
             check(urlsplit(url).scheme in ("http", "https") and urlsplit(url).netloc, f"无效链接 {url}")
             out.append(f'<a href="{e(url)}" target="_blank" rel="noopener">{e(m.group(2))}</a>')
         elif m.group(4) is not None:
-            out.append(f'<strong>{render_inline(m.group(4))}</strong>')
+            out.append(f"<strong>{render_inline(m.group(4))}</strong>")
         elif m.group(5) is not None:
-            out.append(f'<em>{render_inline(m.group(5))}</em>')
+            out.append(f"<em>{render_inline(m.group(5))}</em>")
         pos = m.end()
     if pos < len(s):
         out.append(e(s[pos:]).replace("\n", "<br>"))
@@ -239,7 +239,6 @@ def process_svg(path: Path, svg_idx: int) -> tuple[str, list[str]]:
     check(len(nums) == 4 and nums[2] > 0 and nums[3] > 0, f"SVG viewBox 无效 ({vb}): {path.name}")
 
     warnings: list[str] = []
-    # Check font sizes and identical <text> coordinates
     text_positions: list[tuple[float, float, str]] = []
     for elem in root.iter():
         tname = _strip_ns_tag(elem.tag)
@@ -247,7 +246,7 @@ def process_svg(path: Path, svg_idx: int) -> tuple[str, list[str]]:
             fs = elem.attrib.get("font-size", "")
             if fs:
                 m = re.match(r"^\s*([0-9]+(?:\.[0-9]+)?)", fs)
-                if m and float(m.group(1)) < 10.5:
+                if m and float(m.group(1)) < 10.0:
                     warnings.append(f"{path.name}: 字号偏小 ({fs})")
             txt = "".join(elem.itertext()).strip()
             try:
@@ -263,11 +262,9 @@ def process_svg(path: Path, svg_idx: int) -> tuple[str, list[str]]:
             except ValueError:
                 pass
 
-    # Clean XML decl and DOCTYPE
     cleaned = re.sub(r"^\s*<\?xml[^>]*\?>\s*", "", raw, flags=re.IGNORECASE)
     cleaned = re.sub(r"<!DOCTYPE[^>]*>\s*", "", cleaned, flags=re.IGNORECASE)
 
-    # Namespace IDs inside SVG to prevent collisions across multiple inline SVGs
     ids = set(re.findall(r'\bid="([^"]+)"', cleaned))
     prefix = f"s{svg_idx}_"
     for old_id in sorted(ids, key=len, reverse=True):
@@ -276,7 +273,6 @@ def process_svg(path: Path, svg_idx: int) -> tuple[str, list[str]]:
         cleaned = re.sub(rf"url\(#{re.escape(old_id)}\)", f"url(#{new_id})", cleaned)
         cleaned = re.sub(rf'href="#{re.escape(old_id)}"', f'href="#{new_id}"', cleaned)
 
-    # Ensure responsive SVG rendering
     def _patch_open_tag(match: re.Match) -> str:
         attrs = match.group(1)
         attrs = re.sub(r'\s(?:width|height)\s*=\s*"[^"]*"', "", attrs)
@@ -312,7 +308,7 @@ def normalize_plan(plan: dict) -> dict:
 
 
 def render_table_html(obj: dict) -> str:
-    if "table" in obj:
+    if "table" in obj and isinstance(obj["table"], list):
         rows = obj["table"]
         check(rows and rows[0] and all(isinstance(r, list) and len(r) == len(rows[0]) for r in rows), "表格列数不一致")
         headers = rows[0]
@@ -352,14 +348,28 @@ def render_table_html(obj: dict) -> str:
     return "".join(out)
 
 
+def render_output_box(out_val, default_label: str = "控制台输出示意") -> str:
+    if isinstance(out_val, dict):
+        label = out_val.get("label", default_label)
+        text = out_val.get("text", "")
+    else:
+        label = default_label
+        text = str(out_val)
+    return (
+        '<div class="output-block">'
+        f'<div class="output-label"><span>{e(label)}</span></div>'
+        f'<pre class="output-pre">{e(text)}</pre>'
+        "</div>"
+    )
+
+
 def render_code_listing(
     title_file: str,
     lines: list[str],
     start: int | None,
     lang: str,
     caption: str | None = None,
-    line_marks: dict[int, list[int]] | None = None,
-    is_standalone: bool = False,
+    line_marks: dict | None = None,
 ) -> str:
     line_marks = line_marks or {}
     range_label = ""
@@ -367,13 +377,12 @@ def render_code_listing(
         end = start + len(lines) - 1
         range_label = f'<span class="code-range">L{start}–{end}</span>'
     cap_html = f'<span class="code-caption">{e(caption)}</span>' if caption else ""
-    wrap_cls = "code-block-wrap standalone-code" if is_standalone else "code-block-wrap"
 
     parts = [
-        f'<div class="{wrap_cls}">',
+        '<div class="code-block-wrap">',
         '<div class="code-head">',
         f'<div class="code-head-left"><span class="code-file">{e(title_file)}</span>{range_label}{cap_html}</div>',
-        '<button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>',
+        '<button type="button" class="copy-btn" onclick="copyCode(this)">复制</button>',
         "</div>",
         '<div class="code-body">',
     ]
@@ -396,7 +405,7 @@ def render_code_listing(
     return "".join(parts)
 
 
-def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]:
+def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]] | list[dict], list[str]]:
     plan = normalize_plan(plan)
     title = plan["title"]
     sections = plan["sections"]
@@ -419,33 +428,40 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
         used[key].extend(range(first, last + 1))
         return src[first - 1 : last]
 
-    def render_figure_panel(panel: dict) -> str:
+    def load_image_markup(rel_path: str, alt: str, max_height: int | None = None, is_source: bool = False) -> str:
         nonlocal svg_counter
+        img_path = (base / rel_path).resolve()
+        check(img_path.is_file(), f"找不到图片文件: {rel_path}")
+        suffix = img_path.suffix.lower()
+        if is_source:
+            check_source_png(img_path)
+        if suffix == ".svg":
+            svg_counter += 1
+            svg_html, svg_warns = process_svg(img_path, svg_counter)
+            warnings.extend(svg_warns)
+            return svg_html
+        mime = MIMES.get(suffix)
+        check(mime, f"不支持的图片格式: {img_path.name}")
+        b64 = base64.b64encode(img_path.read_bytes()).decode("ascii")
+        style = f' style="max-height:{int(max_height)}px"' if max_height else ""
+        return f'<img src="data:{mime};base64,{b64}" alt="{e(alt)}"{style}>'
+
+    def render_figure_panel(panel: dict) -> str:
         ptitle = panel.get("title", "")
+        is_source = False
         if "role" in panel:
             role = panel["role"]
             check(role in ROLES, f"无效的图片 role: {role}")
+            is_source = role == "source"
             prefix = ROLES[role]
             ptitle = f"{prefix} / {ptitle}" if ptitle else prefix
 
         check(("image" in panel) != ("table" in panel), "每个面板必须包含 image 或 table 之一。")
         head_html = f'<div class="panel-title">{render_inline(ptitle)}</div>' if ptitle else ""
         if "image" in panel:
-            img_path = (base / panel["image"]).resolve()
-            check(img_path.is_file(), f"找不到图片文件: {panel['image']}")
-            suffix = img_path.suffix.lower()
-            if suffix == ".svg":
-                svg_counter += 1
-                svg_html, svg_warns = process_svg(img_path, svg_counter)
-                warnings.extend(svg_warns)
-                media_html = f'<div class="panel-media">{svg_html}</div>'
-            else:
-                mime = MIMES.get(suffix)
-                check(mime, f"不支持的图片格式: {img_path.name}")
-                b64 = base64.b64encode(img_path.read_bytes()).decode("ascii")
-                alt = panel.get("alt", ptitle or img_path.name)
-                style = f' style="max-height:{int(panel["max_height"])}px"' if panel.get("max_height") else ""
-                media_html = f'<div class="panel-media"><img src="data:{mime};base64,{b64}" alt="{e(alt)}"{style}></div>'
+            alt = panel.get("alt", ptitle or Path(panel["image"]).name)
+            media = load_image_markup(panel["image"], alt, panel.get("max_height"), is_source=is_source)
+            media_html = f'<div class="panel-media">{media}</div>'
         else:
             media_html = render_table_html(panel)
         return f'<div class="panel-box">{head_html}{media_html}</div>'
@@ -463,7 +479,7 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
             lis = []
             for idx, item in enumerate(b["steps"], 1):
                 if isinstance(item, str):
-                    body_html = f'<div>{render_inline(item)}</div>'
+                    body_html = f"<div>{render_inline(item)}</div>"
                 else:
                     t = f'<div class="step-item-title">{render_inline(item["title"])}</div>' if item.get("title") else ""
                     body_html = f'<div>{t}<div>{render_inline(item.get("body", ""))}</div></div>'
@@ -484,6 +500,8 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
                 f'<div class="callout-title"><span class="callout-tag">{e(tag_text)}</span>'
                 f'<span>{render_inline(ctitle)}</span></div>{content}</aside>'
             )
+        if "output" in b:
+            return render_output_box(b["output"], b.get("label", "控制台输出示意"))
         if "compare" in b:
             cmp_obj = b["compare"]
             heading = f'<div class="compare-heading">{render_inline(cmp_obj["title"])}</div>' if cmp_obj.get("title") else ""
@@ -506,13 +524,62 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
             tbl_obj = b["table"] if isinstance(b.get("table"), dict) else b
             heading = f'<div class="compare-heading">{render_inline(tbl_obj["title"])}</div>' if tbl_obj.get("title") else ""
             return f'<div class="compare-wrap">{heading}{render_table_html(tbl_obj)}</div>'
+        if "tabs" in b:
+            tb = b["tabs"]
+            items = tb.get("items", [])
+            check(items, "tabs.items 不能为空。")
+            btns = []
+            panes = []
+            for idx, it in enumerate(items):
+                act = " active" if idx == 0 else ""
+                btns.append(f'<button type="button" class="tab-btn{act}" onclick="switchTab(this,{idx})">{e(it["label"])}</button>')
+                inner = "".join(render_block(sub) for sub in it.get("blocks", []))
+                panes.append(f'<div class="tab-pane{act}" data-tab-idx="{idx}"><div class="tab-print-title">{e(it["label"])}</div>{inner}</div>')
+            t_title = f'<div class="tabs-title">{render_inline(tb["title"])}</div>' if tb.get("title") else ""
+            return (
+                '<div class="tabs-block">'
+                f'<div class="tabs-head">{t_title}<div class="tabs-nav">{"".join(btns)}</div></div>'
+                f'<div class="tabs-body">{"".join(panes)}</div></div>'
+            )
+        if "switcher" in b:
+            sw = b["switcher"]
+            items = sw.get("items", [])
+            check(items, "switcher.items 不能为空。")
+            btns = []
+            frames = []
+            print_cards = []
+            for idx, it in enumerate(items):
+                act = " active" if idx == 0 else ""
+                btns.append(f'<button type="button" class="sw-btn{act}" onclick="switchState(this,{idx})">{e(it["label"])}</button>')
+                img_markup = load_image_markup(it["image"], it.get("alt", it["label"]))
+                badge_html = f'<span class="sw-badge">{e(it["badge"])}</span>' if it.get("badge") else ""
+                note_html = f'<div class="sw-note">{badge_html}{render_inline(it.get("note", ""))}</div>' if (it.get("note") or it.get("badge")) else ""
+                frames.append(f'<div class="sw-frame{act}" data-sw-idx="{idx}">{img_markup}{note_html}</div>')
+                if not sw.get("print_image"):
+                    img_dup = load_image_markup(it["image"], it.get("alt", it["label"]))
+                    print_cards.append(f'<div class="sw-print-item"><div class="panel-title">{e(it["label"])}</div>{img_dup}{note_html}</div>')
+
+            if sw.get("print_image"):
+                p_img = load_image_markup(sw["print_image"], sw.get("title", "交互对比图"))
+                p_cap = f'<div class="figure-caption">{render_inline(sw["print_caption"])}</div>' if sw.get("print_caption") else ""
+                print_html = f'<div class="sw-print">{p_img}{p_cap}</div>'
+            else:
+                print_html = f'<div class="sw-print"><div class="sw-print-grid">{"".join(print_cards)}</div></div>'
+
+            sw_title = f'<div class="sw-title">{render_inline(sw["title"])}</div>' if sw.get("title") else ""
+            sw_hint = f'<span class="sw-hint">{e(sw.get("hint", "网页可点击按钮切换"))}</span>'
+            return (
+                '<div class="switcher-block">'
+                f'<div class="sw-top">{sw_title}<div class="sw-interactive sw-nav">{"".join(btns)}</div>{sw_hint if not sw.get("title") else ""}</div>'
+                f'<div class="sw-interactive">{"".join(frames)}</div>'
+                f'{print_html}</div>'
+            )
         if "code_step" in b:
             cs = b["code_step"]
             chip = f'<span class="step-chip">{e(cs["step_no"])}</span>' if cs.get("step_no") else ""
             goal = f'<p class="step-goal">{render_inline(cs["goal"])}</p>' if cs.get("goal") else ""
-            head = f'<div class="step-header"><div class="step-title-row">{chip}<h3 class="step-title">{render_inline(cs["title"])}</h3></div>{goal}</div>'
+            head = f'<div class="step-head"><div class="step-title-row">{chip}<h3 class="step-title">{render_inline(cs["title"])}</h3></div>{goal}</div>'
 
-            # Map callouts to (file, line) marks
             file_marks: dict[tuple[str, int], list[int]] = {}
             added_marks: dict[int, list[int]] = {}
             callouts = cs.get("callouts", [])
@@ -537,7 +604,7 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
                     lm = {ln: file_marks[(key, ln)] for ln in range(first, last + 1) if (key, ln) in file_marks}
                     snippets_html.append(render_code_listing(key, lines, first, lang, sn.get("caption"), lm))
                 elif "added" in sn:
-                    lbl = sn.get("label", "示意/补充代码")
+                    lbl = sn.get("label", "补充代码")
                     lines = sn["added"].splitlines()
                     lang = infer_lang(None, sn.get("lang", "r"))
                     lm = {}
@@ -548,6 +615,8 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
                     snippets_html.append(render_code_listing(lbl, lines, None, lang, sn.get("caption"), lm))
                 else:
                     raise ValueError(f"code_step snippet 必须包含 code 或 added: {sn}")
+
+            out_html = render_output_box(cs["output"]) if cs.get("output") else ""
 
             callout_items_html = ""
             if callouts:
@@ -561,59 +630,42 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
                             if isinstance(co["line"], list)
                             else str(co["line"])
                         )
-                        loc = f'<span class="explain-loc">{e(co["file"])}:L{ln_str}</span>'
+                        loc = f'<span class="explain-loc">L{ln_str}</span>'
                     elif co.get("line") is not None:
                         loc = f'<span class="explain-loc">L{e(co["line"])}</span>'
-                    co_title = f'<span class="explain-title">{render_inline(co.get("title", ""))}</span>'
+                    co_title = f'<span class="explain-title">{render_inline(co.get("title", ""))}</span>' if co.get("title") else ""
                     rows_html.append(
                         f'<div class="code-explain-item"><span class="mark-pill">{mark}</span>'
                         f'<div><div class="explain-head">{co_title}{loc}</div>'
-                        f'<div>{render_inline(co.get("body", ""))}</div></div></div>'
+                        f'<div class="explain-body">{render_inline(co.get("body", ""))}</div></div></div>'
                     )
                 callout_items_html = f'<div class="callout-list">{"".join(rows_html)}</div>'
 
             io_html = ""
             if cs.get("io"):
                 io = cs["io"]
-
-                def render_io_side(items, label, box_cls):
-                    cards = []
-                    for it in items:
-                        if isinstance(it, str):
-                            cards.append(f'<div class="io-item"><div class="io-desc">{render_inline(it)}</div></div>')
-                        else:
-                            sh = f'<span class="io-shape">{e(it["shape"])}</span>' if it.get("shape") else ""
-                            ds = f'<div class="io-desc">{render_inline(it["desc"])}</div>' if it.get("desc") else ""
-                            cards.append(f'<div class="io-item"><div><span class="io-name">{e(it["name"])}</span>{sh}</div>{ds}</div>')
-                    return f'<div class="io-box {box_cls}"><div class="io-label">{label}</div>{"".join(cards)}</div>'
-
-                in_box = render_io_side(io.get("in", []), "输入 Input", "io-in")
-                out_box = render_io_side(io.get("out", []), "输出 Output", "io-out")
-                op = io.get("op", "变换")
-                io_html = (
-                    f'<div class="io-flow">{in_box}'
-                    f'<div class="io-mid"><span class="io-op">{e(op)}</span><span class="io-arrow">→</span></div>'
-                    f'{out_box}</div>'
-                )
+                ins = "、".join(it["name"] if isinstance(it, dict) else str(it) for it in io.get("in", []))
+                outs = "、".join(it["name"] if isinstance(it, dict) else str(it) for it in io.get("out", []))
+                op = io.get("op", "→")
+                io_html = f'<div class="io-strip"><strong>数据流：</strong>{render_inline(ins)} &nbsp;→&nbsp; {render_inline(op)} &nbsp;→&nbsp; {render_inline(outs)}</div>'
 
             pitfall_html = ""
             if cs.get("pitfall"):
-                pitfall_html = f'<div class="step-pitfall"><strong>注意：</strong>{render_inline(cs["pitfall"])}</div>'
+                pitfall_html = f'<div class="step-pitfall"><strong>踩坑提醒：</strong>{render_inline(cs["pitfall"])}</div>'
 
-            return f'<div class="code-step">{head}{"".join(snippets_html)}{callout_items_html}{io_html}{pitfall_html}</div>'
+            return f'<div class="code-step">{head}{"".join(snippets_html)}{out_html}{callout_items_html}{io_html}{pitfall_html}</div>'
 
         if "code" in b:
             key, first, last = b["code"]
             lines = extract_lines(key, first, last)
-            return render_code_listing(key, lines, first, infer_lang(key, b.get("lang")), b.get("caption"), is_standalone=True)
+            return render_code_listing(key, lines, first, infer_lang(key, b.get("lang")), b.get("caption"))
         if "added" in b:
             return render_code_listing(
-                b.get("label", "示意/补充代码"),
+                b.get("label", "补充代码"),
                 b["added"].splitlines(),
                 None,
                 infer_lang(None, b.get("lang", "r")),
                 b.get("caption"),
-                is_standalone=True,
             )
         if "figure" in b or "panels" in b:
             fig = b.get("figure", b)
@@ -623,27 +675,36 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
             ftitle_html = f'<span class="figure-title">{render_inline(fig["title"])}</span>' if fig.get("title") else ""
             panels_html = "".join(render_figure_panel(p) for p in panels)
             cap_html = f'<div class="figure-caption">{render_inline(fig["caption"])}</div>' if fig.get("caption") else ""
+            notes_html = ""
+            if fig.get("notes"):
+                lis = "".join(f"<li>{render_inline(n)}</li>" for n in fig["notes"])
+                notes_html = f'<ul class="fig-notes">{lis}</ul>'
             rg_html = ""
             if fig.get("read_guide"):
                 rg = fig["read_guide"]
                 rg_parts = []
-                for k, lbl in (("look", "① 先看哪里"), ("axes", "② 坐标与色标"), ("takeaway", "③ 核心结论")):
-                    if rg.get(k):
-                        rg_parts.append(f'<div class="rg-item"><b>{lbl}：</b>{render_inline(rg[k])}</div>')
+                if isinstance(rg, list):
+                    for pair in rg:
+                        if isinstance(pair, list) and len(pair) == 2 and pair[1]:
+                            rg_parts.append(f'<div class="rg-item"><b>{e(pair[0])}：</b>{render_inline(pair[1])}</div>')
+                elif isinstance(rg, dict):
+                    for k, lbl in (("look", "看哪里"), ("axes", "坐标与色标"), ("takeaway", "结论")):
+                        if rg.get(k):
+                            rg_parts.append(f'<div class="rg-item"><b>{lbl}：</b>{render_inline(rg[k])}</div>')
                 if rg_parts:
                     rg_html = f'<div class="read-guide">{"".join(rg_parts)}</div>'
             return (
                 f'<figure class="figure-card"><div class="figure-top">{tag_html}{ftitle_html}</div>'
                 f'<div class="figure-panels" style="--cols:{len(panels)}">{panels_html}</div>'
-                f'{cap_html}{rg_html}</figure>'
+                f'{cap_html}{notes_html}{rg_html}</figure>'
             )
         if "qa" in b:
             items_html = []
             for idx, item in enumerate(b["qa"], 1):
-                hint = f'<span class="qa-hint">点击展开思路</span>'
+                hint = '<span class="qa-hint">展开参考答案</span>'
                 ans_prefix = f'<p><strong>提示：</strong>{render_inline(item["hint"])}</p>' if item.get("hint") else ""
                 items_html.append(
-                    f'<details class="qa-item"><summary><span class="qa-badge">自测 {idx}</span>'
+                    f'<details class="qa-item"><summary><span class="qa-badge">思考 {idx}</span>'
                     f'<span>{render_inline(item["q"])}</span>{hint}</summary>'
                     f'<div class="qa-answer">{ans_prefix}{render_paragraphs(item["a"])}</div></details>'
                 )
@@ -651,7 +712,6 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
 
         raise ValueError(f"无法识别的 block 类型: {list(b.keys())}")
 
-    # Build TOC and sections
     toc_links = []
     sec_htmls = []
     toc_meta = []
@@ -675,7 +735,6 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
             f'{lead_html}</div>{blocks_html}</section>'
         )
 
-    # Check source coverage
     for key, lines in sources.items():
         actual = used[key]
         if coverage == "full":
@@ -690,7 +749,6 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
                 warnings.append(f"{key} 未在讲义中节选任何代码片段")
             print(f"[coverage=selected] {key}: {len(set(actual))} / {len(lines)} unique lines referenced")
 
-    # Hero block
     badges_html = ""
     if plan.get("badges"):
         b_spans = [
@@ -703,9 +761,9 @@ def build(plan: dict, base: Path) -> tuple[str, dict[str, list[str]], list[str]]
     if plan.get("overview"):
         ov = plan["overview"]
         if isinstance(ov, list):
-            ov_title, ov_items = "读完这份讲义，你将掌握", ov
+            ov_title, ov_items = "本篇主线", ov
         else:
-            ov_title, ov_items = ov.get("title", "读完这份讲义，你将掌握"), ov.get("items", [])
+            ov_title, ov_items = ov.get("title", "本篇主线"), ov.get("items", [])
         lis = "".join(f"<li>{render_inline(x)}</li>" for x in ov_items)
         ov_html = f'<div class="overview-card"><h2>{render_inline(ov_title)}</h2><ul class="overview-grid">{lis}</ul></div>'
 
@@ -718,6 +776,16 @@ function copyCode(btn){
   function done(){var old=btn.textContent;btn.textContent='已复制';setTimeout(function(){btn.textContent=old;},1400);}
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done);}
   else{var ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();done();}
+}
+function switchTab(btn,idx){
+  var box=btn.closest('.tabs-block');
+  box.querySelectorAll('.tab-btn').forEach(function(b,i){b.classList.toggle('active',i===idx);});
+  box.querySelectorAll('.tab-pane').forEach(function(p){p.classList.toggle('active',Number(p.getAttribute('data-tab-idx'))===idx);});
+}
+function switchState(btn,idx){
+  var box=btn.closest('.switcher-block');
+  box.querySelectorAll('.sw-btn').forEach(function(b,i){b.classList.toggle('active',i===idx);});
+  box.querySelectorAll('.sw-frame').forEach(function(f){f.classList.toggle('active',Number(f.getAttribute('data-sw-idx'))===idx);});
 }
 window.addEventListener('beforeprint',function(){
   document.querySelectorAll('details.qa-item').forEach(function(d){d.setAttribute('open','');});
@@ -744,12 +812,12 @@ window.addEventListener('beforeprint',function(){
         f"<title>{e(title)}</title>"
         f"<style>{STYLES.read_text(encoding='utf-8')}</style></head><body>"
         '<div class="shell">'
-        f'<aside class="sidebar"><div class="sidebar-brand">{e(title)}<span class="sidebar-sub">目录导航</span></div>{toc_ul}</aside>'
+        f'<aside class="sidebar"><div class="sidebar-brand">{e(title)}<span class="sidebar-sub">目录</span></div>{toc_ul}</aside>'
         '<main class="doc">'
-        f'<details class="mobile-toc"><summary>目录导航（点击展开）</summary>{toc_ul}</details>'
+        f'<details class="mobile-toc"><summary>目录（展开）</summary>{toc_ul}</details>'
         f'<header class="hero">{badges_html}<h1>{render_inline(title)}</h1>{sub_html}{ov_html}</header>'
         f'{"".join(sec_htmls)}'
-        f'<footer class="doc-foot"><span>{e(foot_text)}</span><span>Generated by teach-code-visually</span></footer>'
+        f'<footer class="doc-foot"><span>{e(foot_text)}</span><span>teach-code-visually</span></footer>'
         "</main></div>"
         f"<script>{script_js}</script></body></html>"
     )
@@ -793,7 +861,6 @@ def postprocess_pdf(raw_pdf: Path, out_pdf: Path, toc_meta: list[dict], foot: st
 
     with fitz.open(raw_pdf) as doc:
         n_pages = len(doc)
-        # Find best CJK font for footer
         font = None
         for font_path in (
             r"C:\Windows\Fonts\msyh.ttc",
@@ -808,7 +875,6 @@ def postprocess_pdf(raw_pdf: Path, out_pdf: Path, toc_meta: list[dict], foot: st
         if font is None:
             font = fitz.Font("china-ss")
 
-        # Locate section pages monotonically for accurate bookmarks
         page_texts = ["".join(p.get_text().split()) for p in doc]
         toc = []
         cursor = 0
@@ -826,24 +892,23 @@ def postprocess_pdf(raw_pdf: Path, out_pdf: Path, toc_meta: list[dict], foot: st
         if toc:
             doc.set_toc(toc)
 
-        # Stamp vector footer rule + footer text + page number on every page
-        ink = (20 / 255, 41 / 255, 66 / 255)
-        muted = (100 / 255, 116 / 255, 139 / 255)
-        rule = (226 / 255, 232 / 255, 240 / 255)
+        ink = (24 / 255, 24 / 255, 27 / 255)
+        muted = (113 / 255, 113 / 255, 122 / 255)
+        rule = (228 / 255, 228 / 255, 231 / 255)
         for i, page in enumerate(doc, 1):
             r = page.rect
-            x0, x1 = 31, r.width - 31
-            y_rule = r.height - 29
-            y_text = r.height - 15
-            page.draw_line((x0, y_rule), (x1, y_rule), color=rule, width=0.8)
+            x0, x1 = 34, r.width - 34
+            y_rule = r.height - 27
+            y_text = r.height - 14
+            page.draw_line((x0, y_rule), (x1, y_rule), color=rule, width=0.7)
             tw = fitz.TextWriter(r)
             if foot:
-                tw.append((x0, y_text), foot, font=font, fontsize=8.8)
+                tw.append((x0, y_text), foot, font=font, fontsize=8.4)
                 tw.write_text(doc[i - 1], color=muted)
             pg_str = f"{i:02d} / {n_pages:02d}"
-            pg_w = font.text_length(pg_str, fontsize=9.2)
+            pg_w = font.text_length(pg_str, fontsize=8.8)
             tw2 = fitz.TextWriter(r)
-            tw2.append((x1 - pg_w, y_text), pg_str, font=font, fontsize=9.2)
+            tw2.append((x1 - pg_w, y_text), pg_str, font=font, fontsize=8.8)
             tw2.write_text(doc[i - 1], color=ink)
 
         doc.subset_fonts()
@@ -867,7 +932,6 @@ def export_pdf(
     preview_dir: Path | None = None,
 ) -> int:
     browser = find_browser(browser_opt)
-    # Force all <details class="qa-item"> open in print HTML so PDF displays Q&A answers
     print_html = html_text.replace('<details class="qa-item">', '<details class="qa-item" open>')
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)

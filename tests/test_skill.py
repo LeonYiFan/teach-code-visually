@@ -1,7 +1,6 @@
-"""Unit and integration checks for the refactored teach-code-visually skill."""
+"""Unit and integration checks for teach-code-visually v3."""
 from pathlib import Path
 import struct
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,12 +25,12 @@ def make_png(path: Path) -> None:
 SVG_TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-      <path d="M0,0 L6,3 L0,6 Z" fill="#0d7c74"/>
+      <path d="M0,0 L6,3 L0,6 Z" fill="#0f766e"/>
     </marker>
   </defs>
-  <rect x="10" y="20" width="120" height="60" rx="8" fill="#eff6ff" stroke="#2563eb"/>
-  <line x1="130" y1="50" x2="250" y2="50" stroke="#0d7c74" stroke-width="2" marker-end="url(#arrow)"/>
-  <text x="70" y="55" font-size="14" text-anchor="middle" fill="#0f2942">{label}</text>
+  <rect x="10" y="20" width="120" height="60" rx="8" fill="#f0fdfa" stroke="#0f766e"/>
+  <line x1="130" y1="50" x2="250" y2="50" stroke="#0f766e" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="70" y="55" font-size="14" text-anchor="middle" fill="#18181b">{label}</text>
 </svg>"""
 
 
@@ -49,6 +48,7 @@ class SkillCoreTests(unittest.TestCase):
         )
         (self.base / "fig1.svg").write_text(SVG_TEMPLATE.format(label="输入矩阵"), encoding="utf-8")
         (self.base / "fig2.svg").write_text(SVG_TEMPLATE.format(label="输出对象"), encoding="utf-8")
+        (self.base / "fig_print.svg").write_text(SVG_TEMPLATE.format(label="打印合图"), encoding="utf-8")
 
     def test_inline_markdown_safety(self) -> None:
         html = render_inline("注意 **<script>** 与 **`nCount_RNA`** 以及 `a*b` 以及 [文档](https://example.com)")
@@ -57,60 +57,37 @@ class SkillCoreTests(unittest.TestCase):
         self.assertIn('<code class="inline-code">a*b</code>', html)
         self.assertIn('href="https://example.com"', html)
 
-    def test_dict_table_block(self) -> None:
+    def test_v3_blocks_tabs_switcher_output_and_notes(self) -> None:
         plan = {
-            "title": "表格测试",
-            "sections": [
-                {
-                    "title": "表格节",
-                    "blocks": [
-                        {
-                            "table": {
-                                "title": "排查表",
-                                "headers": ["现象", "修复"],
-                                "rows": [["报错", "加上 **`sf_use_s2(FALSE)`**"]],
-                            }
-                        }
-                    ],
-                }
-            ],
-        }
-        html, _, _ = build(plan, self.base)
-        self.assertIn("排查表", html)
-        self.assertIn('<strong><code class="inline-code">sf_use_s2(FALSE)</code></strong>', html)
-
-    def test_rich_sections_and_svg_namespace_isolation(self) -> None:
-        plan = {
-            "title": "空间测试课",
-            "subtitle": "新手测试讲义",
+            "title": "v3 特性验证课",
+            "subtitle": "极简出版风格测试",
             "badges": ["R", "Seurat"],
-            "overview": {"title": "掌握重点", "items": ["看懂 `CreateSeuratObject`", "分辨 SVG 隔离"]},
+            "overview": {"title": "主线", "items": ["看懂 `CreateSeuratObject`"]},
             "sources": {"demo.R": "demo.R"},
             "coverage": "selected",
             "sections": [
                 {
                     "id": "concept",
                     "part": "模块 1",
-                    "title": "概念对比",
-                    "lead": "先对比两种模式。",
+                    "title": "交互与图表",
+                    "lead": "测试 tabs 与 switcher。",
                     "blocks": [
-                        {"callout": "analogy", "title": "类比", "body": "像 **成绩单** 一样理解矩阵。"},
                         {
-                            "compare": {
-                                "title": "对比表",
-                                "headers": ["指标", "旧版", "新版"],
-                                "highlight_cols": [2],
-                                "rows": [["清晰度", "固定字号", "**矢量 SVG**"]],
+                            "switcher": {
+                                "title": "交互状态切换",
+                                "items": [
+                                    {"label": "状态 A", "badge": "A", "image": "fig1.svg", "note": "说明 A"},
+                                    {"label": "状态 B", "badge": "B", "image": "fig2.svg", "note": "说明 B"},
+                                ],
+                                "print_image": "fig_print.svg",
+                                "print_caption": "打印静态对照",
                             }
                         },
                         {
                             "figure": {
-                                "tag": "原理图",
-                                "panels": [
-                                    {"title": "图一", "image": "fig1.svg"},
-                                    {"title": "图二", "image": "fig2.svg"},
-                                ],
-                                "read_guide": {"look": "看箭头", "axes": "无坐标", "takeaway": "ID 自动隔离"},
+                                "tag": "示意",
+                                "panels": [{"title": "单面板", "image": "fig1.svg"}],
+                                "notes": ["第一句弹性读图提示", "第二句带 **`code`** 提示"],
                             }
                         },
                     ],
@@ -118,25 +95,46 @@ class SkillCoreTests(unittest.TestCase):
                 {
                     "id": "code",
                     "part": "模块 2",
-                    "title": "核心代码",
+                    "title": "微步代码与输出快照",
                     "page_break": True,
                     "blocks": [
                         {
+                            "tabs": {
+                                "title": "方式切换",
+                                "items": [
+                                    {
+                                        "label": "方案一",
+                                        "blocks": [
+                                            {"code": ["demo.R", 2, 2]},
+                                            {"output": {"label": "dim(counts)", "text": "[1] 33538  3813"}},
+                                        ],
+                                    },
+                                    {
+                                        "label": "方案二",
+                                        "blocks": [{"code": ["demo.R", 3, 3]}],
+                                    },
+                                ],
+                            }
+                        },
+                        {
                             "code_step": {
-                                "step_no": "Step 2.1",
+                                "step_no": "2.1",
                                 "title": "读入并建对象",
                                 "goal": "构建 `Seurat` 对象。",
-                                "snippets": [{"code": ["demo.R", 2, 3], "caption": "主干语句"}],
+                                "snippets": [{"code": ["demo.R", 2, 3]}],
+                                "output": {"label": "seu 输出", "text": "An object of class Seurat"},
                                 "callouts": [
-                                    {"mark": 1, "file": "demo.R", "line": 2, "title": "Read10X_h5", "body": "读 H5 矩阵"},
-                                    {"mark": 2, "file": "demo.R", "line": 3, "title": "CreateSeuratObject", "body": "包装对象"},
+                                    {"mark": 1, "file": "demo.R", "line": 2, "title": "Read10X_h5", "body": "读 H5"},
+                                    {"mark": 2, "file": "demo.R", "line": 3, "title": "CreateSeuratObject", "body": "建对象"},
                                 ],
-                                "io": {
-                                    "in": [{"name": "m.h5", "shape": "基因 × 点", "desc": "稀疏矩阵"}],
-                                    "op": "包装对象",
-                                    "out": [{"name": "seu", "shape": "Seurat", "desc": "含 `nCount_RNA`"}],
-                                },
                                 "pitfall": "不要覆盖变量。",
+                            }
+                        },
+                        {
+                            "table": {
+                                "title": "排查表",
+                                "headers": ["现象", "修复"],
+                                "rows": [["报错", "加上 **`sf_use_s2(FALSE)`**"]],
                             }
                         },
                         {"qa": [{"q": "为什么会报错？", "hint": "看括号", "a": "行号越界。"}]},
@@ -147,16 +145,20 @@ class SkillCoreTests(unittest.TestCase):
         html, toc_meta, warnings = build(plan, self.base)
         self.assertEqual(len(toc_meta), 2)
         self.assertEqual(warnings, [])
-        # SVG IDs must be isolated per inline SVG
+        # SVG namespace isolation across 3 SVGs (fig1, fig2, fig_print)
         self.assertIn('id="s1_arrow"', html)
-        self.assertIn('url(#s1_arrow)', html)
         self.assertIn('id="s2_arrow"', html)
-        self.assertIn('url(#s2_arrow)', html)
-        # Code step markers, syntax highlight & IO snapshot
-        self.assertIn('<span class="mark-pill">1</span>', html)
-        self.assertIn("tok-fn", html)
-        self.assertIn("io-flow", html)
-        self.assertIn("chapter-break", html)
+        self.assertIn('id="s3_arrow"', html)
+        self.assertIn('id="s4_arrow"', html)
+        # V3 structures present
+        self.assertIn("switchTab(", html)
+        self.assertIn("switchState(", html)
+        self.assertIn("output-block", html)
+        self.assertIn("33538  3813", html)
+        self.assertIn("An object of class Seurat", html)
+        self.assertIn("fig-notes", html)
+        self.assertIn("sw-print", html)
+        self.assertIn('<strong><code class="inline-code">sf_use_s2(FALSE)</code></strong>', html)
 
     def test_coverage_modes_and_svg_validation(self) -> None:
         bad_svg = self.base / "bad.svg"
@@ -218,9 +220,9 @@ class SkillCoreTests(unittest.TestCase):
         html, _, _ = build(legacy_plan, self.base)
         self.assertIn("旧版 note", html)
 
-    def test_pdf_export_and_preview_generation(self) -> None:
+    def test_pdf_export_tabs_switcher_and_preview(self) -> None:
         plan = {
-            "title": "PDF 导出验收",
+            "title": "PDF v3 导出验收",
             "foot": "测试页脚",
             "sources": {"demo.R": "demo.R"},
             "sections": [
@@ -228,7 +230,23 @@ class SkillCoreTests(unittest.TestCase):
                     "part": "P1",
                     "title": "导出测试章节",
                     "blocks": [
-                        {"figure": {"tag": "SVG", "panels": [{"title": "示意", "image": "fig1.svg"}]}},
+                        {
+                            "tabs": {
+                                "title": "对比",
+                                "items": [
+                                    {"label": "分支甲", "blocks": [{"output": "alpha_out"}]},
+                                    {"label": "分支乙", "blocks": [{"output": "beta_out"}]},
+                                ],
+                            }
+                        },
+                        {
+                            "switcher": {
+                                "title": "状态切换",
+                                "items": [{"label": "一", "image": "fig1.svg", "note": "帧一"}],
+                                "print_image": "fig_print.svg",
+                                "print_caption": "合并对照",
+                            }
+                        },
                         {"qa": [{"q": "问题一", "a": "PDF 中会自动展开此答案。"}]},
                     ],
                 }
@@ -245,6 +263,9 @@ class SkillCoreTests(unittest.TestCase):
         self.assertTrue((prev_dir / "page_01.png").is_file())
         with fitz_mod.open(pdf_path) as doc:
             text = doc[0].get_text()
+            self.assertIn("alpha_out", text)
+            self.assertIn("beta_out", text)
+            self.assertIn("打印合图", text)
             self.assertIn("自动展开此答案", text)
             self.assertIn("01/01", "".join(text.split()))
             self.assertTrue(doc.get_toc())

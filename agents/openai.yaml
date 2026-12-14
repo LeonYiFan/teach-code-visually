@@ -1,7 +1,7 @@
 interface:
   display_name: 科研代码图解课
-  short_description: 新手友好的科研代码中文图文讲解：概念对比 + 矢量图解 + 四步代码拆解，HTML 与 PDF 双交付
-  default_prompt: 请用 $teach-code-visually 把这段代码做成面向新手的中文图解讲义，先用对比表和矢量原理图讲清核心概念与方案差异，再用四步节奏拆解主干代码并配读图导览，交付 HTML 与精排 PDF。
+  short_description: 资深讲师带读口吻的中文图文教程：视觉直觉图 + 微步代码与输出快照 + 交互 HTML & 精排 PDF
+  default_prompt: 请用 $teach-code-visually 把这段代码做成新手友好的中文图解讲义（交互 HTML + 精排 PDF）。用资深科研讲师的自然带读口吻，先交代研究全局与方案对比，再用视觉信息图、紧凑微步代码、控制台数据快照和轻量交互演示讲透主干。
   icon_small: assets/icon.svg
   icon_large: assets/icon.svg
 policy:
